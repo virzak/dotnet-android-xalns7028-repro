@@ -1,0 +1,62 @@
+<Project>
+  <!--
+    Three workarounds for a chain of errors that surface when:
+      - UseArtifactsOutput=true is set repo-wide
+      - A library project multi-targets net10.0;net10.0-android36.1
+      - An android application (AndroidApplication=true) references that library
+
+    Each workaround unblocks the next error in the chain. Uncomment them one at a
+    time to walk through NETSDK1047 → MSB3030 → XALNS7028 → success.
+
+    See README.md for the full analysis.
+  -->
+
+  <!-- WORKAROUND 1 — fixes NETSDK1047 -->
+  <!--
+  <Target Name="_SetRIDsForRestoreProjectSpec"
+          BeforeTargets="_GenerateRestoreProjectSpec"
+          Condition="$(TargetFrameworks.Contains('-android'))">
+    <PropertyGroup>
+      <RuntimeIdentifiers Condition="'$(RuntimeIdentifiers)' == ''">android-arm64;android-x64</RuntimeIdentifiers>
+    </PropertyGroup>
+  </Target>
+  -->
+
+  <!-- WORKAROUND 2 — fixes MSB3030 -->
+  <!--
+  <Target Name="_SeedRidIntermediateAssemblyForAndroidLibraries"
+          BeforeTargets="CopyFilesToOutputDirectory"
+          Condition="'$(SkipCompilerExecution)' == 'true'
+                     AND '$(AppendRuntimeIdentifierToOutputPath)' == 'true'
+                     AND '$(AndroidApplication)' != 'true'
+                     AND '$(RuntimeIdentifier)' != ''">
+    <PropertyGroup>
+      <_RidAssemblyPath>@(IntermediateAssembly)</_RidAssemblyPath>
+      <_RidRefAssemblyPath>@(IntermediateRefAssembly)</_RidRefAssemblyPath>
+      <_NonRidAssemblyPath>$([System.String]::new('$(_RidAssemblyPath)').Replace('_$(RuntimeIdentifier)\', '\').Replace('_$(RuntimeIdentifier)/', '/'))</_NonRidAssemblyPath>
+      <_NonRidRefAssemblyPath>$([System.String]::new('$(_RidRefAssemblyPath)').Replace('_$(RuntimeIdentifier)\', '\').Replace('_$(RuntimeIdentifier)/', '/'))</_NonRidRefAssemblyPath>
+    </PropertyGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <MakeDir Directories="$(IntermediateOutputPath)refint" Condition="'$(_RidRefAssemblyPath)' != ''" />
+    <Copy SourceFiles="$(_NonRidAssemblyPath)"
+          DestinationFolder="$(IntermediateOutputPath)"
+          Condition="Exists('$(_NonRidAssemblyPath)')" />
+    <Copy SourceFiles="$(_NonRidRefAssemblyPath)"
+          DestinationFolder="$(IntermediateOutputPath)refint"
+          Condition="'$(_RidRefAssemblyPath)' != '' AND Exists('$(_NonRidRefAssemblyPath)')" />
+  </Target>
+  -->
+
+  <!-- WORKAROUND 3 — fixes XALNS7028 -->
+  <!--
+  <Target Name="_FixLibraryTargetPathForInnerRidBuild"
+          BeforeTargets="GetTargetPathWithTargetPlatformMoniker"
+          Condition="'$(_OuterOutputPath)' != ''
+                     AND '$(AndroidApplication)' != 'true'
+                     AND '$(RuntimeIdentifier)' != ''">
+    <PropertyGroup>
+      <TargetPath>$(OutDir)$(TargetFileName)</TargetPath>
+    </PropertyGroup>
+  </Target>
+  -->
+</Project>
